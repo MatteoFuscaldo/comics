@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#E63946">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Pull List">
+  <title>THE PULL LIST — Personalized Comics &amp; Reading Archive</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Private Vault / Access Code Gate -->
+  <div id="access-gate" class="access-gate hidden" role="dialog" aria-modal="true" aria-label="Private Vault Access">
+    <div class="gate-card">
+      <div id="gate-connect-view" class="gate-view">
+        <div class="caption-box caption-inline">RESTRICTED ISSUE &bull; PRIVATE VAULT</div>
+        <h1 class="gate-title">THE PULL LIST</h1>
+        <p class="gate-subtitle">This is a private comic library. No personal data is stored on this public site &mdash; connect your private data repository to unlock.</p>
+
+        <form id="form-gate-connect" class="comic-form">
+          <div class="form-group">
+            <label for="gate-token" class="form-label">Fine-Grained GitHub Token</label>
+            <input id="gate-token" type="password" class="comic-input" autocomplete="off" spellcheck="false" placeholder="github_pat_..." required>
+            <p class="form-hint">Scoped <strong>only</strong> to your private data repo with <strong>Contents: Read and write</strong>. Stored only in this browser&rsquo;s <code>localStorage</code>.</p>
+          </div>
+
+          <div class="form-group">
+            <label for="gate-setup-pin" class="form-label">Device Access Code (Optional)</label>
+            <input id="gate-setup-pin" type="password" class="comic-input" autocomplete="new-password" placeholder="Optional: quick access code for this device">
+          </div>
+
+          <details class="gate-advanced">
+            <summary>Repository settings (pre-filled)</summary>
+            <div class="gate-advanced-body">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="gate-owner" class="form-label">Owner</label>
+                  <input id="gate-owner" type="text" class="comic-input" value="MatteoFuscaldo" required>
+                </div>
+                <div class="form-group">
+                  <label for="gate-repo" class="form-label">Repository</label>
+                  <input id="gate-repo" type="text" class="comic-input" value="comics-private" required>
+                </div>
+              </div>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="gate-branch" class="form-label">Branch</label>
+                  <input id="gate-branch" type="text" class="comic-input" value="main" required>
+                </div>
+                <div class="form-group">
+                  <label for="gate-path" class="form-label">File Path</label>
+                  <input id="gate-path" type="text" class="comic-input" value="comics.json" required>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div id="gate-connect-error" class="gate-error hidden" role="alert"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="comic-btn comic-btn-primary">Unlock Private Vault</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="gate-pin-view" class="gate-view hidden">
+        <div class="caption-box caption-inline">SECRET IDENTITY CHECK</div>
+        <h1 class="gate-title">ENTER ACCESS CODE</h1>
+        <p class="gate-subtitle">Enter your access code to open your private Pull List.</p>
+
+        <form id="form-gate-pin" class="comic-form">
+          <div class="form-group">
+            <label for="gate-pin-input" class="sr-only">Access Code</label>
+            <input id="gate-pin-input" type="password" class="comic-input gate-pin-input" autocomplete="off" placeholder="&bull;&bull;&bull;&bull;" required>
+          </div>
+
+          <div id="gate-pin-error" class="gate-error hidden" role="alert"></div>
+
+          <div class="form-actions gate-pin-actions">
+            <button type="submit" class="comic-btn comic-btn-primary">Unlock</button>
+            <button type="button" id="btn-gate-reset" class="comic-btn comic-btn-ghost">Reset / Sign Out</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-shell">
+    <!-- Sticky Demo Mode Banner (hidden unless Demo Mode is active) -->
+    <div id="demo-banner" class="demo-banner hidden" role="status">
+      <div class="demo-banner-inner">
+        <span class="sfx-tag sfx-yellow">PREVIEW MODE</span>
+        <span class="demo-banner-text">Sample Comic Rack — Your <code>comics.json</code> is untouched.</span>
+        <button id="btn-exit-demo" class="comic-btn comic-btn-sm comic-btn-dark" type="button">Exit Demo</button>
+      </div>
+    </div>
+
+    <!-- Unsynced Local Edits Banner (shown in static/file mode when localStorage has edits) -->
+    <div id="local-changes-banner" class="local-banner hidden" role="status">
+      <div class="local-banner-inner">
+        <span class="sfx-tag sfx-cyan">LOCAL EDITS</span>
+        <span class="local-banner-text">You have browser-saved changes not yet written to <code>comics.json</code>.</span>
+        <div class="local-banner-actions">
+          <button id="btn-push-github" class="comic-btn comic-btn-sm comic-btn-primary hidden" type="button">Push to GitHub</button>
+          <button id="btn-export-json" class="comic-btn comic-btn-sm comic-btn-yellow" type="button">Export comics.json</button>
+          <button id="btn-discard-local" class="comic-btn comic-btn-sm comic-btn-ghost" type="button">Discard Local</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Comic Book Masthead -->
+    <header class="masthead" aria-label="Comic Issue Masthead">
+      <div class="corner-box">
+        <div class="corner-publisher">NEON PRESS</div>
+        <div class="corner-issue" id="masthead-issue">ISSUE #00</div>
+        <div class="corner-price" id="masthead-year">2026</div>
+        <div class="corner-barcode" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="masthead-center">
+        <div class="masthead-kicker">GEMINI NEON EDITION &bull; CHAT-CURATED COMIC RACK</div>
+        <h1 class="masthead-title">THE PULL LIST</h1>
+        <p class="masthead-subtitle">CURATED COMICS FOR YOU &amp; READING ARCHIVE</p>
+      </div>
+
+      <div class="edition-box">
+        <div class="edition-top-row">
+          <span id="sync-status-pill" class="status-pill status-static" title="Data connection mode">Static File</span>
+          <span id="updated-at-label" class="mono-meta">Updated: &mdash;</span>
+        </div>
+        <div class="edition-actions">
+          <button id="btn-github-sync" class="comic-btn comic-btn-sm comic-btn-white" type="button">GitHub Sync</button>
+          <button id="btn-lock-app" class="comic-btn comic-btn-sm comic-btn-white hidden" type="button">Lock</button>
+          <button id="btn-toggle-demo" class="comic-btn comic-btn-sm comic-btn-yellow" type="button">Preview Demo</button>
+          <button id="btn-load-json" class="comic-btn comic-btn-sm comic-btn-white" type="button">Load JSON</button>
+          <input id="file-load-json" type="file" accept="application/json,.json" class="sr-only" aria-label="Load comics JSON file">
+        </div>
+      </div>
+    </header>
+
+    <!-- Chapter Tab Navigation -->
+    <nav class="tab-bar" aria-label="Comic Sections">
+      <button class="tab-btn is-active" data-tab="for-you" type="button">
+        <span class="tab-chapter">CH. 1</span>
+        <span class="tab-label">For You</span>
+        <span class="tab-count" id="count-for-you">0</span>
+      </button>
+      <button class="tab-btn" data-tab="history" type="button">
+        <span class="tab-chapter">CH. 2</span>
+        <span class="tab-label">My History</span>
+        <span class="tab-count" id="count-history">0</span>
+      </button>
+      <button class="tab-btn" data-tab="pull-list" type="button">
+        <span class="tab-chapter">CH. 3</span>
+        <span class="tab-label">Pull List</span>
+        <span class="tab-count" id="count-pull-list">0</span>
+      </button>
+      <button class="tab-btn" data-tab="taste-dna" type="button">
+        <span class="tab-chapter">CH. 4</span>
+        <span class="tab-label">Taste DNA</span>
+        <span class="tab-count" id="count-taste-dna">0</span>
+      </button>
+    </nav>
+
+    <!-- Main Comic Stage -->
+    <main class="main-stage">
+      <section id="tab-for-you" class="tab-panel is-active" aria-label="For You Recommendations"></section>
+      <section id="tab-history" class="tab-panel" aria-label="Reading History"></section>
+      <section id="tab-pull-list" class="tab-panel" aria-label="Pull List"></section>
+      <section id="tab-taste-dna" class="tab-panel" aria-label="Taste DNA and Chat Prompts"></section>
+    </main>
+
+    <footer class="comic-footer">
+      <span>THE PULL LIST &bull; Local Zero-API Comic Rack powered by chat with Gemini Neon</span>
+      <span class="mono-meta">Data source: <code>comics.json</code></span>
+    </footer>
+  </div>
+
+  <!-- Issue Detail Modal (Double-Page Spread) -->
+  <div id="modal-detail" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <div class="modal-panel modal-spread">
+      <button class="modal-close-btn" data-close-modal="modal-detail" type="button" aria-label="Close issue details">&times;</button>
+      <div id="modal-detail-body"></div>
+    </div>
+  </div>
+
+  <!-- Log / Mark Read Modal -->
+  <div id="modal-log-read" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="log-modal-title">
+    <div class="modal-panel modal-compact">
+      <button class="modal-close-btn" data-close-modal="modal-log-read" type="button" aria-label="Close log comic dialog">&times;</button>
+      <div class="caption-box caption-inline">READER LOGBOOK</div>
+      <h2 id="log-modal-title" class="modal-heading">LOG THIS ISSUE</h2>
+      <p id="log-modal-subtitle" class="modal-subheading"></p>
+
+      <form id="form-log-read" class="comic-form">
+        <input type="hidden" id="log-item-id">
+        <input type="hidden" id="log-item-source">
+
+        <div class="form-group">
+          <label for="log-status" class="form-label">Reading Status</label>
+          <select id="log-status" class="comic-input">
+            <option value="read">Read (Finished)</option>
+            <option value="reading">Currently Reading</option>
+            <option value="want-to-read">Want to Read (Pull List)</option>
+            <option value="dropped">Dropped</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">Your Rating</span>
+          <div id="log-rating-picker" class="rating-picker" role="group" aria-label="Select rating from 1 to 5 stars"></div>
+          <input type="hidden" id="log-rating-value" value="">
+        </div>
+
+        <div class="form-group">
+          <label for="log-favorite-element" class="form-label">Favorite Element (Art, Pacing, Twist, Dialogue...)</label>
+          <input id="log-favorite-element" type="text" class="comic-input" placeholder="e.g., Moody ink wash &amp; slow-burn mystery">
+        </div>
+
+        <div class="form-group">
+          <label for="log-notes" class="form-label">Reader Notes</label>
+          <textarea id="log-notes" rows="3" class="comic-input" placeholder="What worked for you? What didn't?"></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="comic-btn comic-btn-primary">Save to Issue Log</button>
+          <button type="button" id="btn-copy-log-prompt" class="comic-btn comic-btn-yellow">Copy Update for Chat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Update Craving Modal -->
+  <div id="modal-craving" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="craving-modal-title">
+    <div class="modal-panel modal-compact">
+      <button class="modal-close-btn" data-close-modal="modal-craving" type="button" aria-label="Close craving dialog">&times;</button>
+      <div class="caption-box caption-inline">NEXT ISSUE BRIEF</div>
+      <h2 id="craving-modal-title" class="modal-heading">WHAT ARE YOU CRAVING?</h2>
+
+      <form id="form-craving" class="comic-form">
+        <div class="form-group">
+          <label for="craving-text" class="form-label">Current Reading Mood / Craving</label>
+          <textarea id="craving-text" rows="3" class="comic-input" placeholder="e.g., Tightly plotted 12-issue sci-fi noir with expressive ink work, low superhero fatigue..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="craving-avoid" class="form-label">Avoid / Dealbreakers (comma-separated)</label>
+          <input id="craving-avoid" type="text" class="comic-input" placeholder="e.g., Endless event tie-ins, decompression">
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="comic-btn comic-btn-primary">Save Craving</button>
+          <button type="button" id="btn-copy-craving-prompt" class="comic-btn comic-btn-yellow">Copy Chat Prompt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- GitHub API Two-Way Sync Modal -->
+  <div id="modal-github-sync" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gh-sync-modal-title">
+    <div class="modal-panel modal-compact">
+      <button class="modal-close-btn" data-close-modal="modal-github-sync" type="button" aria-label="Close GitHub sync dialog">&times;</button>
+      <div class="caption-box caption-inline">CLOUD SYNC &bull; GITHUB API</div>
+      <h2 id="gh-sync-modal-title" class="modal-heading">GITHUB TWO-WAY SYNC</h2>
+      <div id="github-sync-status-box" class="sync-status-box">Not connected. Reads work anywhere; paste a fine-grained token to save edits directly back to <code>comics.json</code>.</div>
+
+      <form id="form-github-sync" class="comic-form">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="gh-owner" class="form-label">Owner</label>
+            <input id="gh-owner" type="text" class="comic-input" placeholder="MatteoFuscaldo" required>
+          </div>
+          <div class="form-group">
+            <label for="gh-repo" class="form-label">Repository</label>
+            <input id="gh-repo" type="text" class="comic-input" placeholder="comics-private" required>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="gh-branch" class="form-label">Branch</label>
+            <input id="gh-branch" type="text" class="comic-input" placeholder="main" required>
+          </div>
+          <div class="form-group">
+            <label for="gh-path" class="form-label">File Path</label>
+            <input id="gh-path" type="text" class="comic-input" placeholder="comics.json" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="gh-token" class="form-label">Fine-Grained GitHub Token</label>
+          <input id="gh-token" type="password" class="comic-input" autocomplete="off" spellcheck="false" placeholder="github_pat_..." required>
+          <p class="form-hint">Create a fine-grained PAT on GitHub scoped <strong>only</strong> to this repository with <strong>Contents: Read and write</strong>. Stored solely in this browser&rsquo;s <code>localStorage</code> and never committed.</p>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="comic-btn comic-btn-primary">Save &amp; Connect</button>
+          <button type="button" id="btn-gh-pull" class="comic-btn comic-btn-yellow">Pull Latest</button>
+          <button type="button" id="btn-gh-force-push" class="comic-btn comic-btn-white">Push Local to GitHub</button>
+          <button type="button" id="btn-gh-disconnect" class="comic-btn comic-btn-ghost">Disconnect</button>
+        </div>
+      </form>
+
+      <hr class="modal-divider">
+
+      <form id="form-device-pin" class="comic-form">
+        <div class="form-group">
+          <label for="device-pin-input" class="form-label">Device Access Code (Optional)</label>
+          <input id="device-pin-input" type="password" class="comic-input" autocomplete="new-password" placeholder="Set or change access code for this device">
+          <p class="form-hint">Locks this browser or installed app when reopened. Your GitHub token stays strictly in this browser&rsquo;s <code>localStorage</code> and is never committed.</p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="comic-btn comic-btn-yellow">Save Access Code</button>
+          <button type="button" id="btn-remove-pin" class="comic-btn comic-btn-ghost hidden">Remove Access Code</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Comic Narration Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
